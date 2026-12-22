@@ -102,6 +102,8 @@ try
 catch (Exception ex) when (ex is not HostAbortedException)
 {
     Log.Fatal(ex, "NotificationService API terminated unexpectedly");
+    // Without this the process exits with 0 and Docker / the host treats a crash as a clean stop.
+    Environment.ExitCode = 1;
 }
 finally
 {

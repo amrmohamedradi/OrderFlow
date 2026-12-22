@@ -21,6 +21,7 @@ public class OrderCreateConsumerTests : IAsyncLifetime
     public async Task InitializeAsync()
     {
         _sender = Substitute.For<ISender>();
+        RespondWith(sentAt: DateTime.UtcNow);
 
         var services = new ServiceCollection();
 
@@ -76,4 +77,42 @@ public class OrderCreateConsumerTests : IAsyncLifetime
                 cmd.Email == email),
             Arg.Any<CancellationToken>());
     }
+
+    [Fact]
+    public async Task Consume_WhenEmailWasSent_ShouldPublishNotificationSentEvent()
+    {
+        var orderId = Guid.NewGuid();
+
+        await _harness.Bus.Publish(new OrderCreatedEvent(orderId, "Carol", "carol@example.com", 50m, DateTime.UtcNow));
+
+        (await _harness.Published.Any<NotificationSentEvent>(x => x.Context.Message.OrderId == orderId))
+            .Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Consume_WhenEmailFailedForGood_ShouldNotPublishNotificationSentEvent()
+    {
+        RespondWith(sentAt: null);
+
+        await _harness.Bus.Publish(new OrderCreatedEvent(Guid.NewGuid(), "Dan", "dan@example.com", 50m, DateTime.UtcNow));
+
+        (await _harness.Consumed.Any<OrderCreatedEvent>()).Should().BeTrue();
+        _harness.Published.Select<NotificationSentEvent>().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Consume_OnFirstDelivery_ShouldNotBeTheFinalAttempt()
+    {
+        await _harness.Bus.Publish(new OrderCreatedEvent(Guid.NewGuid(), "Eve", "eve@example.com", 50m, DateTime.UtcNow));
+
+        (await _harness.Consumed.Any<OrderCreatedEvent>()).Should().BeTrue();
+        await _sender.Received(1).Send(
+            Arg.Is<CreateNotificationCommand>(cmd => !cmd.IsFinalAttempt),
+            Arg.Any<CancellationToken>());
+    }
+
+    private void RespondWith(DateTime? sentAt) =>
+        _sender.Send(Arg.Any<CreateNotificationCommand>(), Arg.Any<CancellationToken>())
+            .Returns(new CreateNotificationResponse(
+                Guid.NewGuid(), "x@example.com", sentAt is null ? "Failed" : "Sent", DateTime.UtcNow, sentAt));
 }

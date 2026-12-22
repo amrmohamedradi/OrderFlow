@@ -46,7 +46,7 @@ public class RabbitMqHealthCheck : IHealthCheck
         {
             return Task.FromResult(new HealthCheckResult(
                 context.Registration.FailureStatus,
-                $"RabbitMQ connection failed: {ex.Message}",
+                "RabbitMQ is unreachable",
                 ex));
         }
     }

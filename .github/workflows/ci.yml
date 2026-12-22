@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Build and test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet restore OrderFlow.slnx
+      - run: dotnet build OrderFlow.slnx --no-restore --configuration Release
+      - run: dotnet test OrderFlow.slnx --no-build --configuration Release
+
+  e2e:
+    name: Docker Compose end-to-end
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up -d --build --wait --wait-timeout 300
+      - run: ./scripts/e2e.sh
+      - if: failure()
+        run: docker compose logs --tail 200

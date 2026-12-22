@@ -30,8 +30,8 @@ public class CreateNotificationCommandHandler : IRequestHandler<CreateNotificati
     public async Task<CreateNotificationResponse> Handle(CreateNotificationCommand request, CancellationToken cancellationToken)
     {
         _logger.LogInformation(
-            "Handling CreateNotificationCommand for OrderId: {OrderId}, Email: {Email}",
-            request.OrderId, request.Email);
+            "Handling CreateNotificationCommand for OrderId: {OrderId}",
+            request.OrderId);
 
         var notification = Notification.Create(request.OrderId, request.Email);
         await _notificationRepository.AddAsync(notification, cancellationToken);
@@ -50,10 +50,10 @@ public class CreateNotificationCommandHandler : IRequestHandler<CreateNotificati
                 "Notification sent successfully. NotificationId: {NotificationId}, Status: {Status}",
                 notification.Id, notification.Status);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (request.IsFinalAttempt)
         {
             _logger.LogWarning(ex,
-                "Failed to send email for OrderId: {OrderId}. Notification stored with Failed status.",
+                "Failed to send email for OrderId: {OrderId} after all attempts. Notification stored with Failed status.",
                 notification.OrderId);
             notification.MarkAsFailed();
         }

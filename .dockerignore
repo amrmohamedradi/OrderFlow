@@ -4,3 +4,8 @@
 .vs
 .gitignore
 README.md
+.env
+docs
+.github
+.devcontainer
+**/logs

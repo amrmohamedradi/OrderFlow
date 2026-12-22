@@ -5,9 +5,11 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using OrderFlow.BuildingBlocks.Messaging.DependencyInjection;
 using OrderFlow.BuildingBlocks.Messaging.HealthChecks;
+using OrderFlow.OrderService.Application.Consumers;
 using OrderFlow.OrderService.Application.Interfaces.Messaging;
 using OrderFlow.OrderService.Application.Interfaces.Persistence;
 using OrderFlow.OrderService.Application.Interfaces.Repositories;
+using OrderFlow.OrderService.Infrastructure.Consumers;
 using OrderFlow.OrderService.Infrastructure.Messaging;
 using OrderFlow.OrderService.Infrastructure.Persistence;
 using OrderFlow.OrderService.Infrastructure.Repositories;
@@ -26,6 +28,8 @@ public static class DependencyInjection
 
         services.AddMessaging(configuration, x =>
         {
+            x.AddConsumer<NotificationSentConsumer, NotificationSentConsumerDefinition>();
+
             x.AddEntityFrameworkOutbox<OrderDbContext>(o =>
             {
                 o.UseSqlServer();

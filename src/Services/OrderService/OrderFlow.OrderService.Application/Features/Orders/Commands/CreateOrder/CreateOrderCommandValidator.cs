@@ -12,9 +12,11 @@ public class CreateOrderCommandValidator  : AbstractValidator<CreateOrderCommand
 
         RuleFor(x => x.Email)
             .NotEmpty()
+            .MaximumLength(255)
             .EmailAddress();
 
         RuleFor(x => x.TotalPrice)
-            .GreaterThan(0);
+            .GreaterThan(0)
+            .PrecisionScale(18, 2, ignoreTrailingZeros: true);
     }
 }

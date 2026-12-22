@@ -2,49 +2,32 @@
 
 > **OrderFlow** is an event-driven, distributed order processing microservices platform built with **.NET 10**, **Clean Architecture**, **CQRS**, **YARP API Gateway**, **MassTransit**, **RabbitMQ**, **SQL Server**, and the **Transactional Outbox Pattern**.
 
+[![CI](https://github.com/amrmohamedradi/OrderFlow/actions/workflows/ci.yml/badge.svg)](https://github.com/amrmohamedradi/OrderFlow/actions/workflows/ci.yml)
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/amrmohamedradi/OrderFlow)
+
+![An order is placed and confirmed. RabbitMQ is then stopped, a second order is still accepted, and it confirms itself once RabbitMQ is back.](docs/demo.gif)
+
+The recording is the real system, including RabbitMQ actually being stopped and started. [Full-quality video](docs/demo.mp4).
+
 ---
 
 ## 📐 Architecture Overview
 
+```mermaid
+flowchart LR
+    B([Browser / API client]) -->|HTTP| G[API Gateway<br/>YARP + web UI + rate limit]
+    G --> O[OrderService]
+    G --> N[NotificationService]
+    O -->|"1. order + event, one transaction"| ODB[(Orders + Outbox)]
+    O -->|2. OrderCreatedEvent| R{{RabbitMQ}}
+    R --> N
+    N -->|3. email| M[SMTP]
+    N -->|"4. notification + event, one transaction"| NDB[(Notifications + Inbox/Outbox)]
+    N -->|5. NotificationSentEvent| R
+    R -->|"6. Pending → Confirmed"| O
 ```
-                                      +--------------------------+
-                                      |    Client / HTTP Request |
-                                      +------------+-------------+
-                                                   |
-                                           X-Correlation-ID
-                                                   v
-                                      +------------+-------------+
-                                      |    YARP API Gateway      |
-                                      |       (Port 5000)        |
-                                      +------------+-------------+
-                                                   |
-                                                   v
-                                      +------------+-------------+
-                                      |      OrderService        |
-                                      |       (Port 5001)        |
-                                      +-----+--------------+-----+
-                                            |              |
-                    1. Atomic Transaction   |              |  2. Outbox Publisher
-                                            v              v
-                        +-------------------+--+        +--+-------------------+
-                        |   SQL Server DB      |        |     RabbitMQ         |
-                        | (Orders + Outbox)    |        | (OrderCreatedEvent)  |
-                        +----------------------+        +----------+-----------+
-                                                                   |
-                                                            3. Consume Event
-                                                                   v
-                                                        +----------+-----------+
-                                                        |  NotificationService |
-                                                        |      (Port 5002)     |
-                                                        +-----+----------+-----+
-                                                              |          |
-                                         4. Save Notification |          | 5. SMTP Email
-                                                              v          v
-                                                        +-----+----+   +-+-----+
-                                                        | SQL DB   |   | Mail  |
-                                                        | (Inbox)  |   | Trap  |
-                                                        +----------+   +-------+
-```
+
+An order starts as `Pending` and becomes `Confirmed` once its email has been sent. While it is `Pending` it can be cancelled; a late event never revives a cancelled order.
 
 ---
 
@@ -56,7 +39,9 @@
 - **Consumer Inbox & Deduplication**: MassTransit `InboxState` guarantees idempotent event consumption and guards against duplicate event processing.
 - **Distributed Tracing & Correlation**: End-to-end `X-Correlation-ID` header propagation attached to Serilog `LogContext` across HTTP requests, MediatR commands, and RabbitMQ message headers.
 - **Health Checks**: Standardized `/health/live` (process health) and `/health/ready` (SQL Server & RabbitMQ readiness) endpoints.
-- **Exponential Retry Policy**: MassTransit consumer definitions implement exponential backoff retry algorithms for failure resilience.
+- **Email Retries with Backoff**: A failed email is attempted 4 times over about 45 seconds. Only then is the notification stored as `Failed`, and the order stays `Pending`.
+- **Optimistic Concurrency**: If a cancel and a confirm race on the same order, only one wins; the losing HTTP request gets `409 Conflict`.
+- **Rate Limiting**: The gateway limits writes to 20 per minute per IP (`RateLimiting__WritesPerMinute`).
 
 ---
 
@@ -81,19 +66,24 @@
 
 | Service | Internal Port | Docker Host Port | Public Routes |
 | :--- | :---: | :---: | :--- |
-| **ApiGateway** | `8080` | **`5000`** | `POST /api/orders`, `/docs` (Swagger UI proxied from OrderService) |
-| **OrderService** | `8080` | **`5001`** | `POST /api/orders`, `/health/live`, `/health/ready`, `/docs` |
-| **NotificationService** | `8080` | **`5002`** | `/health/live`, `/health/ready`, `/docs` |
-| **RabbitMQ Management** | `15672` | **`15672`** | `http://localhost:15672` (guest/guest) |
-| **SQL Server** | `1433` | **`1433`** | `localhost,1433` (sa/YourStrong@Pass123) |
+| **ApiGateway** | `8080` | **`5000`** | Web UI at `/`, all `/api/*` routes below, `/docs`, `/health/live` |
+| **OrderService** | `8080` | `5001` (localhost only) | `POST /api/orders`, `GET /api/orders`, `GET /api/orders/{id}`, `POST /api/orders/{id}/cancel` |
+| **NotificationService** | `8080` | `5002` (localhost only) | `GET /api/notifications/{orderId}` (`204` until processed) |
+| **Mailbox** (smtp4dev) | `80` | `8025` (localhost only) | Every email the system sends: `http://localhost:8025` |
+| **RabbitMQ Management** | `15672` | `15672` (localhost only) | `http://localhost:15672` (orderflow/orderflow) |
+| **SQL Server** | `1433` | `1433` (localhost only) | `localhost,1433` (sa/YourStrong@Pass123) |
+
+Both services also expose `/health/live`, `/health/ready` and `/docs`. The passwords are local defaults; copy `.env.example` to `.env` to change them.
+
+> ⚠️ **There is no authentication.** Read endpoints mask email addresses, but customer names are visible and anyone can cancel a pending order. Add authentication before using this for real orders.
 
 ---
 
 ## 🚀 Quick Start with Docker Compose
 
 ### Prerequisites
-- [.NET 10 SDK](https://dotnet.microsoft.com/download)
-- [Docker Desktop](https://www.docker.com/products/docker-desktop/)
+- [Docker](https://www.docker.com/products/docker-desktop/) with about 4 GB of memory available
+- [.NET 10 SDK](https://dotnet.microsoft.com/download), only to run the tests or develop
 
 ### Step 1: Clone & Navigate
 ```bash
@@ -103,16 +93,18 @@ cd OrderFlow
 
 ### Step 2: Spin Up Infrastructure & Microservices
 ```bash
-docker-compose up -d --build
+docker compose up -d --build
 ```
 
-### Step 3: Verify Container Health
+### Step 3: Verify the Whole Flow
 ```bash
-docker-compose ps
+./scripts/e2e.sh
 ```
-All containers (`orderflow-sqlserver`, `orderflow-rabbitmq`, `orderflow-orderservice`, `orderflow-notificationservice`, `orderflow-apigateway-1`) should show `Up` and `healthy`.
+The script places an order and waits for it to come back `Confirmed`. Then open:
 
-> 💡 **Swagger UI** is served at `/docs` on every service (e.g. `http://localhost:5000/docs` through the gateway). Opening the site root (`/`) redirects to `/docs`, and the OpenAPI document is available at `/swagger/v1/swagger.json`.
+- `http://localhost:5000`: place an order and watch it move
+- `http://localhost:8025`: read the email it sent
+- `http://localhost:5000/docs`: Swagger UI
 
 ---
 
@@ -123,7 +115,7 @@ All containers (`orderflow-sqlserver`, `orderflow-rabbitmq`, `orderflow-orderser
 ```http
 POST http://localhost:5000/api/orders
 Content-Type: application/json
-X-Correlation-ID: e2e-test-1001
+X-Correlation-ID: 7f3a1c52-9f0e-4a59-8d38-0f6a6f0c2b11
 
 {
   "customerName": "Alice Johnson",
@@ -148,9 +140,11 @@ X-Correlation-ID: e2e-test-1001
 
 ### 2. Validation Constraints
 
+`X-Correlation-ID` is optional and must be a GUID; anything else is replaced with a new one.
+
 - `customerName`: Required, non-whitespace, max 100 characters.
-- `email`: Required, valid email format.
-- `totalPrice`: Must be greater than `0`.
+- `email`: Required, valid email format, max 255 characters.
+- `totalPrice`: Must be greater than `0`, with at most 2 decimal places.
 
 ---
 
@@ -164,7 +158,7 @@ MonsterASP.NET is shared IIS hosting: it runs ASP.NET Core apps and provides SQL
 | **3 sites** | One each for `ApiGateway`, `OrderService`, `NotificationService` (each with a Web Deploy publish profile) |
 | **2 SQL Server databases** | One for `OrderService`, one for `NotificationService`. They must be separate because both use the default `__EFMigrationsHistory` table |
 | **External RabbitMQ** | Host, port (`5671` for TLS), virtual host, username, password |
-| **SMTP account** | Optional: Mailtrap sandbox is used by default for notification emails |
+| **SMTP account** | A sandbox inbox (e.g. Mailtrap) is strongly recommended: the site is anonymous, so a real SMTP server would let visitors send email to any address |
 | **.NET 10 hosting** | Confirm the hosting plan supports the .NET 10 runtime |
 
 ### Configuration (environment variables)
@@ -178,8 +172,9 @@ Never commit credentials. Set them as environment variables (in the `<environmen
 | `RabbitMQ__UseSsl` | Order, Notification | `true` for TLS (required by CloudAMQP). Default `false` |
 | `RabbitMQ__VirtualHost` | Order, Notification | Virtual host. Default `/` |
 | `RabbitMQ__Username` / `RabbitMQ__Password` | Order, Notification | Broker credentials |
-| `Email__Host`, `Email__Port`, `Email__Username`, `Email__Password`, `Email__From` | Notification | SMTP settings |
+| `Email__Host`, `Email__Port`, `Email__Username`, `Email__Password`, `Email__UseSsl` (default `true`), `Email__From` | Notification | SMTP settings |
 | `ReverseProxy__Clusters__orders-cluster__Destinations__destination1__Address` | Gateway | Public URL of the deployed OrderService, e.g. `http://<order-site>.runasp.net/` |
+| `ReverseProxy__Clusters__notifications-cluster__Destinations__destination1__Address` | Gateway | Public URL of the deployed NotificationService |
 
 ### Publish & deploy
 ```bash
@@ -203,7 +198,7 @@ msdeploy -verb:sync -source:contentPath=publish/order   -dest:contentPath=<siteI
 
 ### Verify the deployment
 - `GET /health/live` and `GET /health/ready` on OrderService and NotificationService should return `Healthy` (the MassTransit bus can take a few seconds to report `Ready` after a cold start).
-- Open `/docs` on the gateway and try `POST /api/orders`.
+- Open the gateway and place an order, or run `./scripts/e2e.sh http://<gateway-site>`.
 
 ---
 
@@ -220,7 +215,9 @@ dotnet test OrderFlow.slnx
 - `OrderFlow.OrderService.UnitTests`: Domain rules & Mediator handler unit tests.
 - `OrderFlow.NotificationService.UnitTests`: Notification logic & Consumer unit tests.
 - `OrderFlow.OrderService.IntegrationTests`: WebApplicationFactory end-to-end integration tests using SQLite in-memory DB and MassTransit TestHarness.
-- `OrderFlow.NotificationService.IntegrationTests`: Consumer outbox & handler integration tests.
+- `OrderFlow.NotificationService.IntegrationTests`: Handler integration tests.
+
+CI runs all of these, then starts the full Docker Compose stack and runs `scripts/e2e.sh` against it.
 
 ---
 
@@ -228,23 +225,22 @@ dotnet test OrderFlow.slnx
 
 You can verify the Outbox reliability pattern in action during broker outages:
 
-1. **Stop RabbitMQ:**
+1. Stop RabbitMQ:
    ```bash
-   docker-compose stop rabbitmq
+   docker compose stop rabbitmq
    ```
-2. **Submit a Create Order request:**
+2. Place an order at `http://localhost:5000`. It is accepted and stays `Pending`, because the order and its event are already saved in SQL Server.
+3. Start RabbitMQ again. The event is delivered and the order becomes `Confirmed` without any action:
    ```bash
-   curl -X POST http://localhost:5000/api/orders -H "Content-Type: application/json" -d '{"customerName":"Outbox Test","email":"outbox@example.com","totalPrice":99.00}'
+   docker compose start rabbitmq
    ```
-   *Result:* The API still returns `201 Created` because the order and outbox record are saved atomically into SQL Server.
-3. **Restart RabbitMQ:**
-   ```bash
-   docker-compose start rabbitmq
-   ```
-   *Result:* MassTransit's outbox background worker automatically detects broker recovery and publishes all pending events to RabbitMQ without message loss.
+
+Delivery is at-least-once. If the notification service crashes after sending an email but before saving, the customer can receive that email twice.
 
 ---
 
 ## 📄 License
 
-This project is licensed under the MIT License.
+This project is licensed under the [MIT License](LICENSE).
+
+MediatR 14 has its own license: development is free, but production use needs a license key from [Lucky Penny Software](https://luckypennysoftware.com).

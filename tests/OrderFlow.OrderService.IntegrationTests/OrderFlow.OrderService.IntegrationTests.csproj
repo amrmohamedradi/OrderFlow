@@ -23,6 +23,8 @@
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.9" />
     <!-- SQLite: real relational DB, tiny footprint, no Docker/SQL Server required -->
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.9" />
+    <!-- Pinned: the version Sqlite 10.0.9 brings in has a known vulnerability -->
+    <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="2.1.14" />
     <!-- MassTransit core — provides AddMassTransitTestHarness -->
     <PackageReference Include="MassTransit" Version="8.1.3" />
   </ItemGroup>

@@ -125,6 +125,20 @@ public class CreateNotificationHandlerIntegrationTests : IDisposable
     }
 
     [Fact]
+    public async Task Handle_WhenEmailFailsAndRetriesRemain_ShouldThrowAndPersistNothing()
+    {
+        _emailService
+            .SendAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new InvalidOperationException("SMTP unavailable"));
+
+        var act = () => _mediator.Send(
+            new CreateNotificationCommand(Guid.NewGuid(), "frank@example.com", IsFinalAttempt: false));
+
+        await act.Should().ThrowAsync<InvalidOperationException>();
+        (await _db.Notifications.CountAsync()).Should().Be(0);
+    }
+
+    [Fact]
     public async Task Handle_WhenCommandHasEmptyOrderId_ShouldThrowBeforeHandlerExecutes()
     {
                 var command = new CreateNotificationCommand(Guid.Empty, "eve@example.com");
@@ -164,6 +178,9 @@ internal sealed class TestNotificationRepository : INotificationRepository
 
     public async Task AddAsync(Notification notification, CancellationToken cancellationToken = default)
         => await _context.Notifications.AddAsync(notification, cancellationToken);
+
+    public Task<Notification?> GetByOrderIdAsync(Guid orderId, CancellationToken cancellationToken = default)
+        => _context.Notifications.FirstOrDefaultAsync(n => n.OrderId == orderId, cancellationToken);
 }
 
 internal sealed class TestUnitOfWork : IUnitOfWork
