@@ -1,4 +1,5 @@
-version: '3.9'
+# Local / demo stack. Passwords come from .env (see .env.example); the defaults are for local use only.
+# Only the gateway is published on all interfaces; everything else is bound to this machine.
 
 services:
 
@@ -7,13 +8,13 @@ services:
     container_name: orderflow-sqlserver
     environment:
       ACCEPT_EULA: "Y"
-      SA_PASSWORD: "YourStrong@Pass123"
+      MSSQL_SA_PASSWORD: "${MSSQL_SA_PASSWORD:-YourStrong@Pass123}"
     ports:
-      - "1433:1433"
+      - "127.0.0.1:1433:1433"
     volumes:
       - sqlserver_data:/var/opt/mssql
     healthcheck:
-      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"YourStrong@Pass123\" -C -Q \"SELECT 1\" || exit 1"]
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -Q \"SELECT 1\" || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -22,9 +23,12 @@ services:
   rabbitmq:
     image: rabbitmq:3-management
     container_name: orderflow-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: "${RABBITMQ_USER:-orderflow}"
+      RABBITMQ_DEFAULT_PASS: "${RABBITMQ_PASSWORD:-orderflow}"
     ports:
-      - "5672:5672"
-      - "15672:15672"
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 10s
@@ -32,13 +36,20 @@ services:
       retries: 5
       start_period: 20s
 
+  # Catch-all inbox: every email the system sends lands at http://localhost:8025, none leaves the machine.
+  mailbox:
+    image: rnwood/smtp4dev:3.15.0
+    container_name: orderflow-mailbox
+    ports:
+      - "127.0.0.1:8025:80"
+
   orderservice:
     container_name: orderflow-orderservice
     build:
       context: .
-      dockerfile: src/Services/OrderService/OrderFlow.OrderService.API/DockerFile
+      dockerfile: src/Services/OrderService/OrderFlow.OrderService.API/Dockerfile
     ports:
-      - "5001:8080"
+      - "127.0.0.1:5001:8080"
     depends_on:
       sqlserver:
         condition: service_healthy
@@ -52,23 +63,25 @@ services:
       start_period: 60s
     environment:
       ASPNETCORE_ENVIRONMENT: Production
-      ConnectionStrings__DefaultConnection: "Server=sqlserver;Database=OrderFlow_OrderService;User ID=sa;Password=YourStrong@Pass123;TrustServerCertificate=True;MultipleActiveResultSets=True"
+      ConnectionStrings__DefaultConnection: "Server=sqlserver;Database=OrderFlow_OrderService;User ID=sa;Password=${MSSQL_SA_PASSWORD:-YourStrong@Pass123};TrustServerCertificate=True"
       RabbitMQ__Host: rabbitmq
-      RabbitMQ__Username: guest
-      RabbitMQ__Password: guest
+      RabbitMQ__Username: "${RABBITMQ_USER:-orderflow}"
+      RabbitMQ__Password: "${RABBITMQ_PASSWORD:-orderflow}"
 
   notificationservice:
     container_name: orderflow-notificationservice
     build:
       context: .
-      dockerfile: src/Services/NotificationService/OrderFlow.NotificationService.API/DockerFile
+      dockerfile: src/Services/NotificationService/OrderFlow.NotificationService.API/Dockerfile
     ports:
-      - "5002:8080"
+      - "127.0.0.1:5002:8080"
     depends_on:
       sqlserver:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      mailbox:
+        condition: service_started
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:8080/health/ready || exit 1"]
       interval: 10s
@@ -77,17 +90,19 @@ services:
       start_period: 60s
     environment:
       ASPNETCORE_ENVIRONMENT: Production
-      ConnectionStrings__DefaultConnection: "Server=sqlserver;Database=OrderFlow_NotificationService;User ID=sa;Password=YourStrong@Pass123;TrustServerCertificate=True;MultipleActiveResultSets=True"
+      ConnectionStrings__DefaultConnection: "Server=sqlserver;Database=OrderFlow_NotificationService;User ID=sa;Password=${MSSQL_SA_PASSWORD:-YourStrong@Pass123};TrustServerCertificate=True"
       RabbitMQ__Host: rabbitmq
-      RabbitMQ__Username: guest
-      RabbitMQ__Password: guest
-      Email__Host: sandbox.smtp.mailtrap.io
-      Email__Port: 2525
-      Email__Username: 9af5d187fa4d43
-      Email__Password: 3420d87b479e87
-      Email__From: no-reply@orderflow.com
+      RabbitMQ__Username: "${RABBITMQ_USER:-orderflow}"
+      RabbitMQ__Password: "${RABBITMQ_PASSWORD:-orderflow}"
+      Email__Host: "${EMAIL_HOST:-mailbox}"
+      Email__Port: "${EMAIL_PORT:-25}"
+      Email__UseSsl: "${EMAIL_USE_SSL:-false}"
+      Email__Username: "${EMAIL_USERNAME:-}"
+      Email__Password: "${EMAIL_PASSWORD:-}"
+      Email__From: "${EMAIL_FROM:-no-reply@orderflow.example}"
 
   apigateway:
+    container_name: orderflow-apigateway
     build:
       context: .
       dockerfile: src/Gateway/OrderFlow.ApiGateway/Dockerfile
@@ -95,10 +110,15 @@ services:
       - "5000:8080"
     environment:
       ASPNETCORE_ENVIRONMENT: Production
-      ASPNETCORE_URLS: http://+:8080
-      ReverseProxy__Clusters__orders-cluster__Destinations__destination1__Address: "http://orderservice:8080/"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8080/health/live || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     depends_on:
       orderservice:
+        condition: service_healthy
+      notificationservice:
         condition: service_healthy
 
 volumes:
