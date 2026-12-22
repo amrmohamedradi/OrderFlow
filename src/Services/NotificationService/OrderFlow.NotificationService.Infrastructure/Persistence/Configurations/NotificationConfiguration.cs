@@ -13,7 +13,11 @@ public class NotificationConfiguration : IEntityTypeConfiguration<Notification>
         builder.HasIndex(x => x.OrderId).IsUnique();
         builder.Property(x => x.Email).IsRequired();
         builder.Property(x => x.Status).IsRequired().HasConversion<string>();
-        builder.Property(x => x.CreatedAt).IsRequired();
+        // SQL Server drops DateTime.Kind; without this the API returns dates with no "Z".
+        builder.Property(x => x.CreatedAt).IsRequired()
+            .HasConversion(v => v, v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
+        builder.Property(x => x.SentAt)
+            .HasConversion(v => v, v => v == null ? null : DateTime.SpecifyKind(v.Value, DateTimeKind.Utc));
         builder.ToTable("Notifications");
     }
 }

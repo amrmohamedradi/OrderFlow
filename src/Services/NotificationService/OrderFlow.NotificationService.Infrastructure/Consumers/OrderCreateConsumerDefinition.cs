@@ -17,7 +17,7 @@ public class OrderCreateConsumerDefinition : ConsumerDefinition<OrderFlow.Notifi
     {
         endpointConfigurator.UseMessageRetry(r =>
             r.Exponential(
-                retryLimit: 3,
+                retryLimit: OrderFlow.NotificationService.Application.Consumers.OrderCreateConsumer.RetryLimit,
                 minInterval: TimeSpan.FromSeconds(5),
                 maxInterval: TimeSpan.FromSeconds(20),
                 intervalDelta: TimeSpan.FromSeconds(5)));

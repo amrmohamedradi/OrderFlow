@@ -19,8 +19,13 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.Property(x => x.TotalPrice)
             .HasPrecision(18, 2);
         builder.Property(x => x.Status)
-            .HasConversion<string>();
+            .HasConversion<string>()
+            // Optimistic concurrency: a cancel and a confirm racing on the same order cannot both win.
+            .IsConcurrencyToken();
+        // SQL Server drops DateTime.Kind; without this the API returns dates with no "Z".
         builder.Property(x => x.CreatedAt)
-            .IsRequired();
+            .IsRequired()
+            .HasConversion(v => v, v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
+        builder.HasIndex(x => x.CreatedAt);
     }
 }

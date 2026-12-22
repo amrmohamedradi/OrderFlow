@@ -42,14 +42,14 @@ public class Order : BaseEntity
     public void Confirm()
     {
         if(Status != OrderStatus.Pending)
-            throw new DomainException("Order can only be confirmed if it is in pending state.");
+            throw new InvalidOrderStateException("Order can only be confirmed if it is in pending state.");
         Status = OrderStatus.Confirmed;
     }
 
     public void Cancel()
     {
         if(Status != OrderStatus.Pending)
-            throw new DomainException("Order can only be cancelled if it is in Pending state.");
+            throw new InvalidOrderStateException("Order can only be cancelled if it is in Pending state.");
         Status = OrderStatus.Cancelled;
     }
 }

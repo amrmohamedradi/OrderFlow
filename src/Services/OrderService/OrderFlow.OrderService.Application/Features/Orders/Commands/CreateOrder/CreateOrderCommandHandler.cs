@@ -30,8 +30,8 @@ public sealed class CreateOrderCommandHandler : IRequestHandler<CreateOrderComma
     public async Task<CreateOrderResponse> Handle(CreateOrderCommand request, CancellationToken cancellationToken)
     {
         _logger.LogInformation(
-            "Handling CreateOrderCommand. CustomerName: {CustomerName}, Email: {Email}, TotalPrice: {TotalPrice}",
-            request.CustomerName, request.Email, request.TotalPrice);
+            "Handling CreateOrderCommand. TotalPrice: {TotalPrice}",
+            request.TotalPrice);
 
         var order = Order.Create(request.CustomerName, request.Email, request.TotalPrice);
         await _orderRepository.AddAsync(order, cancellationToken);
@@ -41,7 +41,7 @@ public sealed class CreateOrderCommandHandler : IRequestHandler<CreateOrderComma
             cancellationToken);
 
         _logger.LogInformation(
-            "OrderCreatedEvent published successfully. OrderId: {OrderId}",
+            "OrderCreatedEvent added to the outbox. OrderId: {OrderId}",
             order.Id);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 

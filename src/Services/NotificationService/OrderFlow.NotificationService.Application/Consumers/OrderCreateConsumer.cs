@@ -8,6 +8,9 @@ namespace OrderFlow.NotificationService.Application.Consumers;
 
 public class OrderCreateConsumer : IConsumer<OrderCreatedEvent>
 {
+    /// <summary>Retries after the first attempt. Shared with the endpoint's retry policy.</summary>
+    public const int RetryLimit = 3;
+
     private readonly ISender _sender;
     private readonly ILogger<OrderCreateConsumer> _logger;
 
@@ -21,15 +24,25 @@ public class OrderCreateConsumer : IConsumer<OrderCreatedEvent>
     {
         var correlationId = context.CorrelationId ?? Guid.NewGuid();
         _logger.LogInformation(
-            "Received OrderCreatedEvent. CorrelationId: {CorrelationId}, OrderId: {OrderId}, Email: {Email}",
-            correlationId, context.Message.OrderId, context.Message.Email);
+            "Received OrderCreatedEvent. CorrelationId: {CorrelationId}, OrderId: {OrderId}, Attempt: {Attempt}",
+            correlationId, context.Message.OrderId, context.GetRetryAttempt() + 1);
 
         using (_logger.BeginScope(new Dictionary<string, object> { ["CorrelationId"] = correlationId }))
         {
             try
             {
-                var command = new CreateNotificationCommand(context.Message.OrderId, context.Message.Email);
-                await _sender.Send(command);
+                var command = new CreateNotificationCommand(
+                    context.Message.OrderId,
+                    context.Message.Email,
+                    IsFinalAttempt: context.GetRetryAttempt() >= RetryLimit);
+                var notification = await _sender.Send(command);
+
+                // Goes through the outbox, so it is committed together with the notification row.
+                if (notification.SentAt is { } sentAt)
+                {
+                    await context.Publish(
+                        new NotificationSentEvent(context.Message.OrderId, notification.Id, sentAt));
+                }
 
                 _logger.LogInformation(
                     "CreateNotificationCommand dispatched successfully for OrderId: {OrderId}",
@@ -38,7 +51,7 @@ public class OrderCreateConsumer : IConsumer<OrderCreatedEvent>
             catch (Exception ex)
             {
                 _logger.LogWarning(ex,
-                    "Failed to process OrderCreatedEvent for OrderId: {OrderId}. Retry will be attempted.",
+                    "Failed to process OrderCreatedEvent for OrderId: {OrderId}.",
                     context.Message.OrderId);
                 throw;
             }

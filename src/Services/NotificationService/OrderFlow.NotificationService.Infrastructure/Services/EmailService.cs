@@ -18,8 +18,9 @@ public class EmailService : IEmailService
     public async Task SendAsync(string to, string subject, string body, CancellationToken cancellationToken = default)
     {
         using var client = new SmtpClient(_options.Host, _options.Port);
-        client.Credentials = new NetworkCredential(_options.Username, _options.Password);
-        client.EnableSsl = true;
+        if (!string.IsNullOrEmpty(_options.Username))
+            client.Credentials = new NetworkCredential(_options.Username, _options.Password);
+        client.EnableSsl = _options.UseSsl;
         client.Timeout = 5000;
         using var message = new MailMessage();
         message.From = new MailAddress(_options.From);

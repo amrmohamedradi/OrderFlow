@@ -1,6 +1,16 @@
-@OrderFlow.OrderService.API_HostAddress = http://localhost:5106
+@host = http://localhost:5106
+@orderId = 00000000-0000-0000-0000-000000000000
 
-GET {{OrderFlow.OrderService.API_HostAddress}}/weatherforecast/
-Accept: application/json
+POST {{host}}/api/orders
+Content-Type: application/json
+
+{ "customerName": "Alice Johnson", "email": "alice@example.com", "totalPrice": 149.99 }
 
 ###
+GET {{host}}/api/orders?page=1&pageSize=20
+
+###
+GET {{host}}/api/orders/{{orderId}}
+
+###
+POST {{host}}/api/orders/{{orderId}}/cancel

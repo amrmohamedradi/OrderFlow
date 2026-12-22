@@ -1,6 +1,10 @@
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
+using OrderFlow.OrderService.Application.Features.Orders.Commands.CancelOrder;
 using OrderFlow.OrderService.Application.Features.Orders.Commands.CreateOrder;
+using OrderFlow.OrderService.Application.Features.Orders.Queries;
+using OrderFlow.OrderService.Application.Features.Orders.Queries.GetOrderById;
+using OrderFlow.OrderService.Application.Features.Orders.Queries.GetOrders;
 
 namespace OrderFlow.OrderService.API.Controllers;
 
@@ -15,9 +19,33 @@ public class OrdersController : ControllerBase
     }
 
     [HttpPost]
-    public async Task<IActionResult> PostOrder(CreateOrderCommand command)
+    [ProducesResponseType<CreateOrderResponse>(StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> PostOrder(CreateOrderCommand command, CancellationToken cancellationToken)
     {
-        var response = await _sender.Send(command);
-        return Created($"api/orders/{response.Id}", response);
+        var response = await _sender.Send(command, cancellationToken);
+        return Created($"/api/orders/{response.Id}", response);
     }
+
+    [HttpGet]
+    [ProducesResponseType<GetOrdersResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> GetOrders(
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20,
+        CancellationToken cancellationToken = default) =>
+        Ok(await _sender.Send(new GetOrdersQuery(page, pageSize), cancellationToken));
+
+    [HttpGet("{id:guid}")]
+    [ProducesResponseType<OrderDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetOrder(Guid id, CancellationToken cancellationToken) =>
+        Ok(await _sender.Send(new GetOrderByIdQuery(id), cancellationToken));
+
+    [HttpPost("{id:guid}/cancel")]
+    [ProducesResponseType<OrderDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> CancelOrder(Guid id, CancellationToken cancellationToken) =>
+        Ok(await _sender.Send(new CancelOrderCommand(id), cancellationToken));
 }
