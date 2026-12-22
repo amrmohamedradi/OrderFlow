@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OrderFlow: follow an order through the system</title>
+<meta name="description" content="Place an order and watch it move through an event-driven .NET microservices system.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23123c2f'/><path d='M7 16h18' stroke='%23fff' stroke-width='2'/><circle cx='8' cy='16' r='3.5' fill='%23fff'/><circle cx='24' cy='16' r='3.5' fill='%2352d69a'/></svg>">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header>
+  <strong class="brand">OrderFlow</strong>
+  <ul id="health" aria-label="System health"></ul>
+  <nav><a href="/docs">API docs</a><a href="https://github.com/amrmohamedradi/OrderFlow">Source</a></nav>
+</header>
+
+<p id="banner" role="status" hidden></p>
+
+<main>
+  <section class="place" aria-labelledby="place-title">
+    <h1 id="place-title">Place an order</h1>
+    <form id="form" novalidate>
+      <label for="customerName">Customer name</label>
+      <input id="customerName" name="customerName" autocomplete="off" value="Alice Johnson">
+      <label for="email">Email</label>
+      <input id="email" name="email" type="email" autocomplete="off" value="alice@example.com">
+      <label for="totalPrice">Total</label>
+      <input id="totalPrice" name="totalPrice" inputmode="decimal" autocomplete="off" value="149.99">
+      <div id="errors" role="alert"></div>
+      <button type="submit">Place order</button>
+    </form>
+    <p class="note">This is a demo with no sign-in. Order names are visible to everyone, so use made-up details.</p>
+  </section>
+
+  <section class="flow" aria-labelledby="flow-title">
+    <div class="flow-head">
+      <h2 id="flow-title">Follow the order</h2>
+      <button id="cancel" class="quiet" type="button" hidden>Cancel order</button>
+    </div>
+    <ol id="stations" aria-live="polite"></ol>
+    <dl id="trace"></dl>
+  </section>
+
+  <section class="recent" aria-labelledby="recent-title">
+    <h2 id="recent-title">Recent orders</h2>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>Order</th><th>Customer</th><th>Email</th><th class="num">Total</th><th>Placed</th><th>Status</th></tr></thead>
+        <tbody id="orders"></tbody>
+      </table>
+    </div>
+    <p id="empty" hidden>No orders yet. Place the first one above.</p>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
