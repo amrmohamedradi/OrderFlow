@@ -26,7 +26,7 @@ section { background: var(--surface); border: 1px solid var(--line); border-radi
 .recent { grid-column: 1 / -1; }
 
 label { display: block; margin: .9rem 0 .3rem; font-size: .9rem; font-weight: 600; }
-input { width: 100%; padding: .6rem .7rem; border: 1px solid #a9b5af; border-radius: 6px; font: inherit; color: inherit; background: #fff; }
+input, select { width: 100%; padding: .6rem .7rem; border: 1px solid #a9b5af; border-radius: 6px; font: inherit; color: inherit; background: #fff; }
 button { font: inherit; font-weight: 600; cursor: pointer; border-radius: 6px; border: 1px solid transparent; padding: .65rem 1rem; }
 button:disabled { opacity: .6; cursor: default; }
 form button { width: 100%; margin-top: 1.1rem; background: var(--green); color: #fff; }
@@ -34,6 +34,7 @@ form button:hover:not(:disabled) { background: #0a6641; }
 .quiet { background: none; border-color: #a9b5af; color: var(--red); padding: .35rem .8rem; font-size: .9rem; }
 #errors { color: var(--red); font-size: .9rem; }
 #errors p { margin: .6rem 0 0; }
+.total { display: flex; justify-content: space-between; margin: 1rem 0 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 .note { margin: 1rem 0 0; font-size: .85rem; color: var(--muted); }
 
 .flow-head { display: flex; justify-content: space-between; align-items: center; min-height: 2.2rem; margin-top: -.3rem; }
