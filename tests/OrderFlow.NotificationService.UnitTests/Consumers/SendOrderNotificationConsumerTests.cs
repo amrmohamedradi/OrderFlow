@@ -5,6 +5,7 @@ using MediatR;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NSubstitute;
+using OrderFlow.BuildingBlocks.Contracts.Commands;
 using OrderFlow.BuildingBlocks.Contracts.Events;
 using OrderFlow.NotificationService.Application.Consumers;
 using OrderFlow.NotificationService.Application.Features.Notifications.Commands.CreateNotification;
@@ -12,7 +13,7 @@ using Xunit;
 
 namespace OrderFlow.NotificationService.UnitTests.Consumers;
 
-public class OrderCreateConsumerTests : IAsyncLifetime
+public class SendOrderNotificationConsumerTests : IAsyncLifetime
 {
     private ITestHarness _harness = null!;
     private ISender _sender = null!;
@@ -26,11 +27,11 @@ public class OrderCreateConsumerTests : IAsyncLifetime
         var services = new ServiceCollection();
 
         services.AddSingleton(_sender);
-        services.AddSingleton(Substitute.For<ILogger<OrderCreateConsumer>>());
+        services.AddSingleton(Substitute.For<ILogger<SendOrderNotificationConsumer>>());
 
         services.AddMassTransitTestHarness(x =>
         {
-            x.AddConsumer<OrderCreateConsumer>();
+            x.AddConsumer<SendOrderNotificationConsumer>();
         });
 
         _provider = services.BuildServiceProvider(true);
@@ -45,15 +46,15 @@ public class OrderCreateConsumerTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Consume_WhenOrderCreatedEventReceived_ShouldDispatchCreateNotificationCommand()
+    public async Task Consume_WhenSendOrderNotificationReceived_ShouldDispatchCreateNotificationCommand()
     {
                 var orderId = Guid.NewGuid();
         var email = "alice@example.com";
-        var @event = new OrderCreatedEvent(orderId, "Alice", email, 99.99m, DateTime.UtcNow);
+        var @event = new SendOrderNotification(orderId, email);
 
                 await _harness.Bus.Publish(@event);
 
-                (await _harness.Consumed.Any<OrderCreatedEvent>()).Should().BeTrue();
+                (await _harness.Consumed.Any<SendOrderNotification>()).Should().BeTrue();
 
                 await _sender.Received(1).Send(
             Arg.Any<CreateNotificationCommand>(),
@@ -61,15 +62,15 @@ public class OrderCreateConsumerTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Consume_WhenOrderCreatedEventReceived_ShouldPassCorrectOrderIdAndEmailToCommand()
+    public async Task Consume_WhenSendOrderNotificationReceived_ShouldPassCorrectOrderIdAndEmailToCommand()
     {
                 var orderId = Guid.NewGuid();
         const string email = "bob@example.com";
-        var @event = new OrderCreatedEvent(orderId, "Bob", email, 50m, DateTime.UtcNow);
+        var @event = new SendOrderNotification(orderId, email);
 
                 await _harness.Bus.Publish(@event);
 
-                (await _harness.Consumed.Any<OrderCreatedEvent>()).Should().BeTrue();
+                (await _harness.Consumed.Any<SendOrderNotification>()).Should().BeTrue();
 
                 await _sender.Received(1).Send(
             Arg.Is<CreateNotificationCommand>(cmd =>
@@ -83,29 +84,30 @@ public class OrderCreateConsumerTests : IAsyncLifetime
     {
         var orderId = Guid.NewGuid();
 
-        await _harness.Bus.Publish(new OrderCreatedEvent(orderId, "Carol", "carol@example.com", 50m, DateTime.UtcNow));
+        await _harness.Bus.Publish(new SendOrderNotification(orderId, "carol@example.com"));
 
         (await _harness.Published.Any<NotificationSentEvent>(x => x.Context.Message.OrderId == orderId))
             .Should().BeTrue();
     }
 
     [Fact]
-    public async Task Consume_WhenEmailFailedForGood_ShouldNotPublishNotificationSentEvent()
+    public async Task Consume_WhenEmailFailedForGood_ShouldPublishNotificationFailedEvent()
     {
         RespondWith(sentAt: null);
 
-        await _harness.Bus.Publish(new OrderCreatedEvent(Guid.NewGuid(), "Dan", "dan@example.com", 50m, DateTime.UtcNow));
+        await _harness.Bus.Publish(new SendOrderNotification(Guid.NewGuid(), "dan@example.com"));
 
-        (await _harness.Consumed.Any<OrderCreatedEvent>()).Should().BeTrue();
+        (await _harness.Consumed.Any<SendOrderNotification>()).Should().BeTrue();
+        (await _harness.Published.Any<NotificationFailedEvent>()).Should().BeTrue();
         _harness.Published.Select<NotificationSentEvent>().Should().BeEmpty();
     }
 
     [Fact]
     public async Task Consume_OnFirstDelivery_ShouldNotBeTheFinalAttempt()
     {
-        await _harness.Bus.Publish(new OrderCreatedEvent(Guid.NewGuid(), "Eve", "eve@example.com", 50m, DateTime.UtcNow));
+        await _harness.Bus.Publish(new SendOrderNotification(Guid.NewGuid(), "eve@example.com"));
 
-        (await _harness.Consumed.Any<OrderCreatedEvent>()).Should().BeTrue();
+        (await _harness.Consumed.Any<SendOrderNotification>()).Should().BeTrue();
         await _sender.Received(1).Send(
             Arg.Is<CreateNotificationCommand>(cmd => !cmd.IsFinalAttempt),
             Arg.Any<CancellationToken>());

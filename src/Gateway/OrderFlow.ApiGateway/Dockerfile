@@ -3,6 +3,7 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
 # Copy project file for NuGet restore (cache-friendly layer)
+COPY src/BuildingBlocks/OrderFlow.BuildingBlocks.Observability/OrderFlow.BuildingBlocks.Observability.csproj src/BuildingBlocks/OrderFlow.BuildingBlocks.Observability/
 COPY src/Gateway/OrderFlow.ApiGateway/OrderFlow.ApiGateway.csproj src/Gateway/OrderFlow.ApiGateway/
 
 WORKDIR /src/src/Gateway/OrderFlow.ApiGateway

@@ -5,4 +5,6 @@ public sealed record OrderCreatedEvent(
     string CustomerName,
     string Email,
     decimal TotalPrice,
-    DateTime CreatedAt);
+    DateTime CreatedAt,
+    string Sku,
+    int Quantity);

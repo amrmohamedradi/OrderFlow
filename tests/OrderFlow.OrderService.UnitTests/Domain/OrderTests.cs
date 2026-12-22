@@ -16,7 +16,7 @@ public class OrderTests
         const string email = "alice@example.com";
         const decimal totalPrice = 99.99m;
 
-                var order = Order.Create(customerName, email, totalPrice);
+                var order = Order.Create(customerName, email, totalPrice, "MOUSE", 1);
 
                 order.Should().NotBeNull();
         order.Id.Should().NotBeEmpty();
@@ -33,7 +33,7 @@ public class OrderTests
     [InlineData(null!)]
     public void Create_WithEmptyOrNullCustomerName_ShouldThrowDomainException(string? customerName)
     {
-                var act = () => Order.Create(customerName!, "alice@example.com", 10m);
+                var act = () => Order.Create(customerName!, "alice@example.com", 10m, "MOUSE", 1);
 
                 act.Should().Throw<DomainException>()
            .WithMessage("*Customer name is required*");
@@ -45,7 +45,7 @@ public class OrderTests
     [InlineData(null!)]
     public void Create_WithEmptyOrNullEmail_ShouldThrowDomainException(string? email)
     {
-                var act = () => Order.Create("Alice", email!, 10m);
+                var act = () => Order.Create("Alice", email!, 10m, "MOUSE", 1);
 
                 act.Should().Throw<DomainException>()
            .WithMessage("*Email is required*");
@@ -57,7 +57,7 @@ public class OrderTests
     [InlineData(-100.5)]
     public void Create_WithNonPositiveTotalPrice_ShouldThrowDomainException(decimal totalPrice)
     {
-                var act = () => Order.Create("Alice", "alice@example.com", totalPrice);
+                var act = () => Order.Create("Alice", "alice@example.com", totalPrice, "MOUSE", 1);
 
                 act.Should().Throw<DomainException>()
            .WithMessage("*Total price must be greater than zero*");
@@ -66,7 +66,7 @@ public class OrderTests
     [Fact]
     public void Confirm_WhenPending_ShouldChangeStatusToConfirmed()
     {
-                var order = Order.Create("Alice", "alice@example.com", 10m);
+                var order = Order.Create("Alice", "alice@example.com", 10m, "MOUSE", 1);
 
                 order.Confirm();
 
@@ -76,7 +76,7 @@ public class OrderTests
     [Fact]
     public void Confirm_WhenAlreadyConfirmed_ShouldThrowDomainException()
     {
-                var order = Order.Create("Alice", "alice@example.com", 10m);
+                var order = Order.Create("Alice", "alice@example.com", 10m, "MOUSE", 1);
         order.Confirm();
 
                 var act = () => order.Confirm();
@@ -88,8 +88,8 @@ public class OrderTests
     [Fact]
     public void Confirm_WhenCancelled_ShouldThrowDomainException()
     {
-                var order = Order.Create("Alice", "alice@example.com", 10m);
-        order.Cancel();
+                var order = Order.Create("Alice", "alice@example.com", 10m, "MOUSE", 1);
+        order.Cancel("test");
 
                 var act = () => order.Confirm();
 
@@ -99,9 +99,9 @@ public class OrderTests
     [Fact]
     public void Cancel_WhenPending_ShouldChangeStatusToCancelled()
     {
-                var order = Order.Create("Alice", "alice@example.com", 10m);
+                var order = Order.Create("Alice", "alice@example.com", 10m, "MOUSE", 1);
 
-                order.Cancel();
+                order.Cancel("test");
 
                 order.Status.Should().Be(OrderStatus.Cancelled);
     }
@@ -109,10 +109,10 @@ public class OrderTests
     [Fact]
     public void Cancel_WhenConfirmed_ShouldThrowDomainException()
     {
-                var order = Order.Create("Alice", "alice@example.com", 10m);
+                var order = Order.Create("Alice", "alice@example.com", 10m, "MOUSE", 1);
         order.Confirm();
 
-                var act = () => order.Cancel();
+                var act = () => order.Cancel("test");
 
                 act.Should().Throw<DomainException>()
            .WithMessage("*cancelled*Pending*");
@@ -121,10 +121,10 @@ public class OrderTests
     [Fact]
     public void Cancel_WhenAlreadyCancelled_ShouldThrowDomainException()
     {
-                var order = Order.Create("Alice", "alice@example.com", 10m);
-        order.Cancel();
+                var order = Order.Create("Alice", "alice@example.com", 10m, "MOUSE", 1);
+        order.Cancel("test");
 
-                var act = () => order.Cancel();
+                var act = () => order.Cancel("test");
 
                 act.Should().Throw<DomainException>();
     }

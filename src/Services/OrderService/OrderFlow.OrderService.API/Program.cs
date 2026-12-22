@@ -5,6 +5,7 @@ using OrderFlow.OrderService.Infrastructure.Persistence;
 using OrderFlow.BuildingBlocks.Messaging.DependencyInjection;
 using OrderFlow.BuildingBlocks.Messaging.Correlation;
 using OrderFlow.BuildingBlocks.Messaging.HealthChecks;
+using OrderFlow.BuildingBlocks.Observability;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 using Serilog;
@@ -42,13 +43,14 @@ try
 
     builder.Services.AddCorrelationId();
 
+    builder.Services.AddOrderFlowTelemetry(builder.Configuration, "order-service");
+
     var app = builder.Build();
 
     app.UseCorrelationId();
 
-            if (!app.Environment.IsEnvironment("Testing"))
+    using (var scope = app.Services.CreateScope())
     {
-        using var scope = app.Services.CreateScope();
         var services = scope.ServiceProvider;
         var logger = services.GetRequiredService<ILogger<Program>>();
         var dbContext = services.GetRequiredService<OrderDbContext>();

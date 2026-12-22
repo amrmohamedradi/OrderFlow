@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <ProjectReference Include="..\..\..\BuildingBlocks\OrderFlow.BuildingBlocks.Observability\OrderFlow.BuildingBlocks.Observability.csproj" />
     <ProjectReference Include="..\OrderFlow.NotificationService.Application\OrderFlow.NotificationService.Application.csproj" />
     <ProjectReference Include="..\OrderFlow.NotificationService.Domain\OrderFlow.NotificationService.Domain.csproj" />
     <ProjectReference Include="..\..\..\..\BuildingBlocks\OrderFlow.BuildingBlocks.Messaging\OrderFlow.BuildingBlocks.Messaging.csproj" />

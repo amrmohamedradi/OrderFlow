@@ -20,6 +20,11 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                 error = exception.Message
             }),
 
+            IdempotencyKeyReusedException => Results.UnprocessableEntity(new
+            {
+                error = exception.Message
+            }),
+
             // Must come before DomainException, its base type.
             InvalidOrderStateException => Results.Conflict(new
             {

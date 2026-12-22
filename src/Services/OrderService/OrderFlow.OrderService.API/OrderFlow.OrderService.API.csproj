@@ -25,6 +25,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\..\BuildingBlocks\OrderFlow.BuildingBlocks.Observability\OrderFlow.BuildingBlocks.Observability.csproj" />
     <ProjectReference Include="..\OrderFlow.OrderService.Application\OrderFlow.OrderService.Application.csproj" />
     <ProjectReference Include="..\OrderFlow.OrderService.Infrastructure\OrderFlow.OrderService.Infrastructure.csproj" />
     <ProjectReference Include="..\..\..\..\BuildingBlocks\OrderFlow.BuildingBlocks.Messaging\OrderFlow.BuildingBlocks.Messaging.csproj" />

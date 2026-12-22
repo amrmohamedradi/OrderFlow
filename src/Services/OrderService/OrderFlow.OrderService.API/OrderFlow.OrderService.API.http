@@ -3,8 +3,9 @@
 
 POST {{host}}/api/orders
 Content-Type: application/json
+Idempotency-Key: {{$guid}}
 
-{ "customerName": "Alice Johnson", "email": "alice@example.com", "totalPrice": 149.99 }
+{ "customerName": "Alice Johnson", "email": "alice@example.com", "totalPrice": 149.99, "sku": "KEYBOARD", "quantity": 1 }
 
 ###
 GET {{host}}/api/orders?page=1&pageSize=20

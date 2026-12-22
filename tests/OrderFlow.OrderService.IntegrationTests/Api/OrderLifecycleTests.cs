@@ -117,7 +117,7 @@ public class OrderLifecycleTests
         var orderA = await dbA.Orders.SingleAsync(x => x.Id == id);
         var orderB = await dbB.Orders.SingleAsync(x => x.Id == id);
 
-        orderA.Cancel();
+        orderA.Cancel("test");
         orderB.Confirm();
         await dbA.SaveChangesAsync();
         var act = () => dbB.SaveChangesAsync();
@@ -133,7 +133,9 @@ public class OrderLifecycleTests
         {
             customerName = "Alice",
             email = new string('a', 250) + "@example.com",
-            totalPrice = 10m
+            totalPrice = 10m,
+            sku = "TEST-PENDING",
+            quantity = 1
         });
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
@@ -145,7 +147,9 @@ public class OrderLifecycleTests
         {
             customerName = "Alice",
             email = "alice@example.com",
-            totalPrice = 10m
+            totalPrice = 10m,
+            sku = "TEST-PENDING",
+            quantity = 1
         });
         response.StatusCode.Should().Be(HttpStatusCode.Created);
         return response;
