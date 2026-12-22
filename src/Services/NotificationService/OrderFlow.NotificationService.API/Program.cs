@@ -4,6 +4,7 @@ using OrderFlow.NotificationService.Infrastructure;
 using OrderFlow.NotificationService.Infrastructure.Persistence;
 using OrderFlow.BuildingBlocks.Messaging.Correlation;
 using OrderFlow.BuildingBlocks.Messaging.HealthChecks;
+using OrderFlow.BuildingBlocks.Observability;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 using Serilog;
@@ -40,6 +41,8 @@ try
     builder.Services.AddProblemDetails();
 
     builder.Services.AddCorrelationId();
+
+    builder.Services.AddOrderFlowTelemetry(builder.Configuration, "notification-service");
 
     var app = builder.Build();
 

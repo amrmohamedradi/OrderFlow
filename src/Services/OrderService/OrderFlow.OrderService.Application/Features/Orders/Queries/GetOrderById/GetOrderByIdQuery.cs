@@ -20,6 +20,9 @@ public sealed class GetOrderByIdQueryHandler : IRequestHandler<GetOrderByIdQuery
         var order = await _orderRepository.GetByIdAsync(request.Id, cancellationToken)
             ?? throw new NotFoundException($"Order {request.Id} was not found.");
 
-        return OrderDto.From(order);
+        return OrderDto.From(order) with
+        {
+            Step = await _orderRepository.GetSagaStepAsync(order.Id, cancellationToken)
+        };
     }
 }

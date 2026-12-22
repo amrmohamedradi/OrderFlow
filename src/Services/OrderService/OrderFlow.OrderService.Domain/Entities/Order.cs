@@ -11,22 +11,40 @@ public class Order : BaseEntity
 
     public decimal TotalPrice { get; private set; }
 
+    public string Sku { get; private set; } = default!;
+
+    public int Quantity { get; private set; }
+
+    /// <summary>Chosen by the client. A repeated request with the same key returns this order.</summary>
+    public string? IdempotencyKey { get; private set; }
+
+    public string? CancellationReason { get; private set; }
+
     public OrderStatus Status { get; private set; } = OrderStatus.Pending;
 
     public DateTime CreatedAt { get; private set; } = DateTime.UtcNow;
 
     private Order(){}
 
-    private Order(string customerName , string email , decimal totalPrice)
+    private Order(string customerName, string email, decimal totalPrice, string sku, int quantity, string? idempotencyKey)
     {
         CustomerName = customerName;
         Email = email;
         TotalPrice = totalPrice;
+        Sku = sku;
+        Quantity = quantity;
+        IdempotencyKey = idempotencyKey;
         Status = OrderStatus.Pending;
         CreatedAt = DateTime.UtcNow;
     }
 
-    public static Order Create(string customerName , string email , decimal totalPrice)
+    public static Order Create(
+        string customerName,
+        string email,
+        decimal totalPrice,
+        string sku,
+        int quantity,
+        string? idempotencyKey = null)
     {
         if (string.IsNullOrWhiteSpace(customerName))
             throw new DomainException("Customer name is required.");
@@ -36,7 +54,14 @@ public class Order : BaseEntity
 
         if (totalPrice <= 0)
             throw new DomainException("Total price must be greater than zero.");
-        return new Order(customerName , email , totalPrice);
+
+        if (string.IsNullOrWhiteSpace(sku))
+            throw new DomainException("Product is required.");
+
+        if (quantity <= 0)
+            throw new DomainException("Quantity must be greater than zero.");
+
+        return new Order(customerName, email, totalPrice, sku, quantity, idempotencyKey);
     }
 
     public void Confirm()
@@ -46,10 +71,11 @@ public class Order : BaseEntity
         Status = OrderStatus.Confirmed;
     }
 
-    public void Cancel()
+    public void Cancel(string reason)
     {
         if(Status != OrderStatus.Pending)
             throw new InvalidOrderStateException("Order can only be cancelled if it is in Pending state.");
         Status = OrderStatus.Cancelled;
+        CancellationReason = reason;
     }
 }

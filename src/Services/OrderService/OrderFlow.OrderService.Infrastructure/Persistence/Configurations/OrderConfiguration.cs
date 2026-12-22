@@ -18,6 +18,16 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
             .HasMaxLength(255);
         builder.Property(x => x.TotalPrice)
             .HasPrecision(18, 2);
+        builder.Property(x => x.Sku)
+            .IsRequired()
+            .HasMaxLength(50);
+        builder.Property(x => x.IdempotencyKey)
+            .HasMaxLength(100);
+        // SQL Server excludes NULLs from this index, so orders without a key are not affected.
+        builder.HasIndex(x => x.IdempotencyKey)
+            .IsUnique();
+        builder.Property(x => x.CancellationReason)
+            .HasMaxLength(500);
         builder.Property(x => x.Status)
             .HasConversion<string>()
             // Optimistic concurrency: a cancel and a confirm racing on the same order cannot both win.

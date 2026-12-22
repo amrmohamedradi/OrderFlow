@@ -1,3 +1,6 @@
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using OrderFlow.OrderService.Application.Common.Exceptions;
 using OrderFlow.OrderService.Application.Interfaces.Persistence;
 
 namespace OrderFlow.OrderService.Infrastructure.Persistence;
@@ -11,6 +14,13 @@ public class UnitOfWork : IUnitOfWork
     }
     public async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
-        return await _context.SaveChangesAsync(cancellationToken);
+        try
+        {
+            return await _context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is SqlException { Number: 2601 or 2627 })
+        {
+            throw new UniqueConstraintException(ex);
+        }
     }
 }

@@ -43,6 +43,13 @@ services:
     ports:
       - "127.0.0.1:8025:80"
 
+  # Traces: http://localhost:16686
+  jaeger:
+    image: jaegertracing/all-in-one:1.62.0
+    container_name: orderflow-jaeger
+    ports:
+      - "127.0.0.1:16686:16686"
+
   orderservice:
     container_name: orderflow-orderservice
     build:
@@ -63,6 +70,7 @@ services:
       start_period: 60s
     environment:
       ASPNETCORE_ENVIRONMENT: Production
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
       ConnectionStrings__DefaultConnection: "Server=sqlserver;Database=OrderFlow_OrderService;User ID=sa;Password=${MSSQL_SA_PASSWORD:-YourStrong@Pass123};TrustServerCertificate=True"
       RabbitMQ__Host: rabbitmq
       RabbitMQ__Username: "${RABBITMQ_USER:-orderflow}"
@@ -90,6 +98,7 @@ services:
       start_period: 60s
     environment:
       ASPNETCORE_ENVIRONMENT: Production
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
       ConnectionStrings__DefaultConnection: "Server=sqlserver;Database=OrderFlow_NotificationService;User ID=sa;Password=${MSSQL_SA_PASSWORD:-YourStrong@Pass123};TrustServerCertificate=True"
       RabbitMQ__Host: rabbitmq
       RabbitMQ__Username: "${RABBITMQ_USER:-orderflow}"
@@ -101,6 +110,33 @@ services:
       Email__Password: "${EMAIL_PASSWORD:-}"
       Email__From: "${EMAIL_FROM:-no-reply@orderflow.example}"
 
+  inventoryservice:
+    container_name: orderflow-inventoryservice
+    build:
+      context: .
+      dockerfile: src/Services/InventoryService/OrderFlow.InventoryService.API/Dockerfile
+    restart: on-failure
+    ports:
+      - "127.0.0.1:5003:8080"
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8080/health/ready || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
+      ConnectionStrings__DefaultConnection: "Server=sqlserver;Database=OrderFlow_InventoryService;User ID=sa;Password=${MSSQL_SA_PASSWORD:-YourStrong@Pass123};TrustServerCertificate=True"
+      RabbitMQ__Host: rabbitmq
+      RabbitMQ__Username: "${RABBITMQ_USER:-orderflow}"
+      RabbitMQ__Password: "${RABBITMQ_PASSWORD:-orderflow}"
+
   apigateway:
     container_name: orderflow-apigateway
     build:
@@ -110,6 +146,7 @@ services:
       - "5000:8080"
     environment:
       ASPNETCORE_ENVIRONMENT: Production
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:8080/health/live || exit 1"]
       interval: 10s
@@ -119,6 +156,8 @@ services:
       orderservice:
         condition: service_healthy
       notificationservice:
+        condition: service_healthy
+      inventoryservice:
         condition: service_healthy
 
 volumes:

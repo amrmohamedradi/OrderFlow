@@ -12,7 +12,7 @@ public class CreateOrderCommandValidatorTests
     [Fact]
     public void Validate_WithValidCommand_ShouldPassValidation()
     {
-                var command = new CreateOrderCommand("Alice", "alice@example.com", 99.99m);
+                var command = new CreateOrderCommand("Alice", "alice@example.com", 99.99m, "MOUSE", 1);
 
                 var result = _validator.TestValidate(command);
 
@@ -24,7 +24,7 @@ public class CreateOrderCommandValidatorTests
     [InlineData("   ")]
     public void Validate_WithEmptyOrWhitespaceCustomerName_ShouldFailValidation(string customerName)
     {
-                var command = new CreateOrderCommand(customerName, "alice@example.com", 10m);
+                var command = new CreateOrderCommand(customerName, "alice@example.com", 10m, "MOUSE", 1);
 
                 var result = _validator.TestValidate(command);
 
@@ -34,7 +34,7 @@ public class CreateOrderCommandValidatorTests
     [Fact]
     public void Validate_WithCustomerNameExceedingMaxLength_ShouldFailValidation()
     {
-                var command = new CreateOrderCommand(new string('A', 101), "alice@example.com", 10m);
+                var command = new CreateOrderCommand(new string('A', 101), "alice@example.com", 10m, "MOUSE", 1);
 
                 var result = _validator.TestValidate(command);
 
@@ -48,7 +48,7 @@ public class CreateOrderCommandValidatorTests
     [InlineData("@nodomain.com")]
     public void Validate_WithInvalidEmail_ShouldFailValidation(string email)
     {
-                var command = new CreateOrderCommand("Alice", email, 10m);
+                var command = new CreateOrderCommand("Alice", email, 10m, "MOUSE", 1);
 
                 var result = _validator.TestValidate(command);
 
@@ -61,7 +61,7 @@ public class CreateOrderCommandValidatorTests
     [InlineData(-100)]
     public void Validate_WithNonPositiveTotalPrice_ShouldFailValidation(decimal totalPrice)
     {
-                var command = new CreateOrderCommand("Alice", "alice@example.com", totalPrice);
+                var command = new CreateOrderCommand("Alice", "alice@example.com", totalPrice, "MOUSE", 1);
 
                 var result = _validator.TestValidate(command);
 
@@ -71,7 +71,7 @@ public class CreateOrderCommandValidatorTests
     [Fact]
     public void Validate_WithSmallPositiveTotalPrice_ShouldPassValidation()
     {
-                var command = new CreateOrderCommand("Alice", "alice@example.com", 0.01m);
+                var command = new CreateOrderCommand("Alice", "alice@example.com", 0.01m, "MOUSE", 1);
 
                 var result = _validator.TestValidate(command);
 

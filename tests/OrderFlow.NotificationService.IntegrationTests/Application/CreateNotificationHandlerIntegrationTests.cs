@@ -11,31 +11,30 @@ using OrderFlow.NotificationService.Application.Interfaces.Repositories;
 using OrderFlow.NotificationService.Application.Interfaces.Services;
 using OrderFlow.NotificationService.Domain.Entities;
 using OrderFlow.NotificationService.Domain.Enums;
+using OrderFlow.NotificationService.Infrastructure.Persistence;
+using OrderFlow.NotificationService.Infrastructure.Repositories;
+using OrderFlow.NotificationService.IntegrationTests.Infrastructure;
 using Xunit;
 
 namespace OrderFlow.NotificationService.IntegrationTests.Application;
 
-public class CreateNotificationHandlerIntegrationTests : IDisposable
+public class CreateNotificationHandlerIntegrationTests : IClassFixture<SqlServerFixture>, IDisposable
 {
     private readonly ServiceProvider _provider;
     private readonly IServiceScope _dbScope;
     private readonly IMediator _mediator;
     private readonly IEmailService _emailService;
-    private readonly TestNotificationDbContext _db;
+    private readonly NotificationDbContext _db;
 
-    public CreateNotificationHandlerIntegrationTests()
+    public CreateNotificationHandlerIntegrationTests(SqlServerFixture sql)
     {
         _emailService = Substitute.For<IEmailService>();
 
         var services = new ServiceCollection();
 
-                services.AddDbContext<TestNotificationDbContext>(options =>
-            options.UseInMemoryDatabase($"NotificationTest_{Guid.NewGuid()}"));
-
-                services.AddScoped<INotificationRepository>(sp =>
-            new TestNotificationRepository(sp.GetRequiredService<TestNotificationDbContext>()));
-        services.AddScoped<IUnitOfWork>(sp =>
-            new TestUnitOfWork(sp.GetRequiredService<TestNotificationDbContext>()));
+        services.AddDbContext<NotificationDbContext>(options => options.UseSqlServer(sql.ConnectionString));
+        services.AddScoped<INotificationRepository, NotificationRepository>();
+        services.AddScoped<IUnitOfWork, UnitOfWork>();
 
                 services.AddApplication();
 
@@ -47,7 +46,7 @@ public class CreateNotificationHandlerIntegrationTests : IDisposable
 
                                                 _dbScope = _provider.CreateScope();
         _mediator = _dbScope.ServiceProvider.GetRequiredService<IMediator>();
-        _db = _dbScope.ServiceProvider.GetRequiredService<TestNotificationDbContext>();
+        _db = _dbScope.ServiceProvider.GetRequiredService<NotificationDbContext>();
     }
 
     public void Dispose()
@@ -120,7 +119,7 @@ public class CreateNotificationHandlerIntegrationTests : IDisposable
 
                 var response = await _mediator.Send(command);
 
-                var count = await _db.Notifications.CountAsync();
+                var count = await _db.Notifications.CountAsync(x => x.OrderId == command.OrderId);
         count.Should().Be(1);
     }
 
@@ -131,11 +130,11 @@ public class CreateNotificationHandlerIntegrationTests : IDisposable
             .SendAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
             .ThrowsAsync(new InvalidOperationException("SMTP unavailable"));
 
-        var act = () => _mediator.Send(
-            new CreateNotificationCommand(Guid.NewGuid(), "frank@example.com", IsFinalAttempt: false));
+        var command = new CreateNotificationCommand(Guid.NewGuid(), "frank@example.com", IsFinalAttempt: false);
+        var act = () => _mediator.Send(command);
 
         await act.Should().ThrowAsync<InvalidOperationException>();
-        (await _db.Notifications.CountAsync()).Should().Be(0);
+        (await _db.Notifications.CountAsync(x => x.OrderId == command.OrderId)).Should().Be(0);
     }
 
     [Fact]
@@ -146,48 +145,7 @@ public class CreateNotificationHandlerIntegrationTests : IDisposable
                 var act = () => _mediator.Send(command);
 
                 await act.Should().ThrowAsync<Exception>();
-        var count = await _db.Notifications.CountAsync();
+        var count = await _db.Notifications.CountAsync(x => x.OrderId == command.OrderId);
         count.Should().Be(0);
     }
-}
-
-internal sealed class TestNotificationDbContext : DbContext
-{
-    public TestNotificationDbContext(DbContextOptions<TestNotificationDbContext> options)
-        : base(options) { }
-
-    public DbSet<Notification> Notifications => Set<Notification>();
-
-    protected override void OnModelCreating(ModelBuilder modelBuilder)
-    {
-        modelBuilder.Entity<Notification>(entity =>
-        {
-            entity.HasKey(n => n.Id);
-            entity.Property(n => n.Email).IsRequired();
-            entity.Property(n => n.Status).IsRequired();
-        });
-
-        base.OnModelCreating(modelBuilder);
-    }
-}
-
-internal sealed class TestNotificationRepository : INotificationRepository
-{
-    private readonly TestNotificationDbContext _context;
-    public TestNotificationRepository(TestNotificationDbContext context) => _context = context;
-
-    public async Task AddAsync(Notification notification, CancellationToken cancellationToken = default)
-        => await _context.Notifications.AddAsync(notification, cancellationToken);
-
-    public Task<Notification?> GetByOrderIdAsync(Guid orderId, CancellationToken cancellationToken = default)
-        => _context.Notifications.FirstOrDefaultAsync(n => n.OrderId == orderId, cancellationToken);
-}
-
-internal sealed class TestUnitOfWork : IUnitOfWork
-{
-    private readonly TestNotificationDbContext _context;
-    public TestUnitOfWork(TestNotificationDbContext context) => _context = context;
-
-    public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
-        => _context.SaveChangesAsync(cancellationToken);
 }

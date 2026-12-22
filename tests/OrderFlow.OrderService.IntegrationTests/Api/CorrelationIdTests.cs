@@ -27,7 +27,9 @@ public class CorrelationIdTests
         {
             customerName = "Alice",
             email = "alice@example.com",
-            totalPrice = 10m
+            totalPrice = 10m,
+            sku = "TEST-PENDING",
+            quantity = 1
         });
 
                 var response = await _client.SendAsync(request);
@@ -45,7 +47,9 @@ public class CorrelationIdTests
         {
             customerName = "Bob",
             email = "bob@example.com",
-            totalPrice = 20m
+            totalPrice = 20m,
+            sku = "TEST-PENDING",
+            quantity = 1
         };
 
                 var response = await _client.PostAsJsonAsync("/api/orders", payload);
@@ -66,7 +70,9 @@ public class CorrelationIdTests
         {
             customerName = "Carol",
             email = "carol@example.com",
-            totalPrice = 30m
+            totalPrice = 30m,
+            sku = "TEST-PENDING",
+            quantity = 1
         });
 
                 var response = await _client.SendAsync(request);

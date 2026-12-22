@@ -28,7 +28,9 @@ public class OrdersApiTests
         {
             customerName = "Alice",
             email = "alice@example.com",
-            totalPrice = 99.99m
+            totalPrice = 99.99m,
+            sku = "TEST-PENDING",
+            quantity = 1
         };
 
                 var response = await _client.PostAsJsonAsync("/api/orders", payload);
@@ -43,7 +45,9 @@ public class OrdersApiTests
         {
             customerName = "Bob",
             email = "bob@example.com",
-            totalPrice = 150m
+            totalPrice = 150m,
+            sku = "TEST-PENDING",
+            quantity = 1
         };
 
                 var response = await _client.PostAsJsonAsync("/api/orders", payload);
@@ -64,7 +68,9 @@ public class OrdersApiTests
         {
             customerName = "Carol",
             email = "carol@example.com",
-            totalPrice = 75m
+            totalPrice = 75m,
+            sku = "TEST-PENDING",
+            quantity = 1
         };
 
                 var response = await _client.PostAsJsonAsync("/api/orders", payload);
@@ -89,7 +95,9 @@ public class OrdersApiTests
         {
             customerName = "",
             email = "dave@example.com",
-            totalPrice = 10m
+            totalPrice = 10m,
+            sku = "TEST-PENDING",
+            quantity = 1
         };
 
                 var response = await _client.PostAsJsonAsync("/api/orders", payload);
@@ -104,7 +112,9 @@ public class OrdersApiTests
         {
             customerName = "Eve",
             email = "not-an-email",
-            totalPrice = 10m
+            totalPrice = 10m,
+            sku = "TEST-PENDING",
+            quantity = 1
         };
 
                 var response = await _client.PostAsJsonAsync("/api/orders", payload);
@@ -119,7 +129,9 @@ public class OrdersApiTests
         {
             customerName = "Frank",
             email = "frank@example.com",
-            totalPrice = 0m
+            totalPrice = 0m,
+            sku = "TEST-PENDING",
+            quantity = 1
         };
 
                 var response = await _client.PostAsJsonAsync("/api/orders", payload);

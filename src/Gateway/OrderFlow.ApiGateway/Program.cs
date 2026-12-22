@@ -1,7 +1,11 @@
+using System.Diagnostics;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
+using OrderFlow.BuildingBlocks.Observability;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddOrderFlowTelemetry(builder.Configuration, "api-gateway");
 
 builder.Services
     .AddReverseProxy()
@@ -32,6 +36,14 @@ app.UseDefaultFiles();
 app.UseStaticFiles();
 
 app.UseRateLimiter();
+
+// Lets a caller look its request up in Jaeger.
+app.Use((context, next) =>
+{
+    if (Activity.Current is { Recorded: true } activity)
+        context.Response.Headers["X-Trace-Id"] = activity.TraceId.ToString();
+    return next();
+});
 
 app.MapHealthChecks("/health/live");
 app.MapReverseProxy();

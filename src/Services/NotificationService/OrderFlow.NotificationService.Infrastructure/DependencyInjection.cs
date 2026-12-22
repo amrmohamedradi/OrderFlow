@@ -27,7 +27,7 @@ public static class DependencyInjection
         configuration,
         configure: x =>
         {
-            x.AddConsumer<OrderCreateConsumer, Consumers.OrderCreateConsumerDefinition>();
+            x.AddConsumer<SendOrderNotificationConsumer, Consumers.SendOrderNotificationConsumerDefinition>();
 
             x.AddEntityFrameworkOutbox<NotificationDbContext>(o =>
             {

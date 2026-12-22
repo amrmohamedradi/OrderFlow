@@ -4,7 +4,9 @@ const $ = id => document.getElementById(id);
 const POLL_MS = 700;
 const HEALTH_MS = 4000;
 
-let current = null;      // { order, notification, correlationId }
+let current = null;      // { order, notification, traceId }
+let products = [];
+let attempt = null;      // { body, key }: resending the same form reuses the key
 let brokerDown = false;
 let ordersUp = true;
 
@@ -25,35 +27,38 @@ async function api(path, options) {
 
 function stages() {
   if (!current) {
-    return ['Order saved', 'Event delivered', 'Email sent', 'Order confirmed']
+    return ['Order saved', 'Stock reserved', 'Email sent', 'Order confirmed']
       .map((title, i) => ({ title, state: '', detail: i ? '' : 'Place an order to start.' }));
   }
   const { order, notification } = current;
   const cancelled = order.status === 'Cancelled';
   const sent = notification?.status === 'Sent';
-  const failed = notification?.status === 'Failed';
+  const emailFailed = notification?.status === 'Failed';
+  // The saga's step says how far the order got; a cancelled order keeps no history of it.
+  const reserved = ['NotifyingCustomer', 'Completed'].includes(order.step) || sent || emailFailed;
   const took = sent ? new Date(notification.sentAt) - new Date(order.createdAt) : 0;
 
   return [
     { title: 'Order saved', state: 'done', detail: 'Order and event committed in one database transaction.' },
     {
-      title: 'Event delivered',
-      state: notification ? 'done' : 'active',
-      detail: notification ? 'Notification service received it from RabbitMQ.'
+      title: 'Stock reserved',
+      state: reserved ? 'done' : cancelled ? 'failed' : 'active',
+      detail: reserved ? (cancelled ? 'Reserved, then given back.' : 'The inventory service set the items aside.')
+        : cancelled ? 'Nothing was reserved.'
         : brokerDown ? 'RabbitMQ is down. The event is safe in the outbox.'
-        : 'Waiting for the notification service to finish.'
+        : 'Waiting for the inventory service.'
     },
     {
       title: 'Email sent',
-      state: sent ? 'done' : failed ? 'failed' : '',
+      state: sent ? 'done' : emailFailed ? 'failed' : reserved && !cancelled ? 'active' : '',
       detail: sent ? `Sent ${took < 1000 ? took + ' ms' : (took / 1000).toFixed(1) + ' s'} after the order was placed.`
-        : failed ? 'Gave up after 4 attempts.' : ''
+        : emailFailed ? 'Gave up after 4 attempts.'
+        : reserved && !cancelled ? 'Sending. A failed email is tried 4 times.' : ''
     },
     {
       title: cancelled ? 'Order cancelled' : 'Order confirmed',
       state: order.status === 'Confirmed' ? 'done' : cancelled ? 'failed' : sent ? 'active' : '',
-      detail: order.status === 'Confirmed' ? 'The order service heard back and closed the loop.'
-        : cancelled ? 'Cancelled before it was confirmed.' : ''
+      detail: order.status === 'Confirmed' ? 'Every step succeeded.' : cancelled ? order.cancellationReason ?? '' : ''
     }
   ];
 }
@@ -70,16 +75,24 @@ function renderFlow() {
 
   const rows = current ? [
     ['Order ID', current.order.id],
-    ...(current.correlationId ? [['Correlation ID', current.correlationId]] : []),
     ['Placed at', new Date(current.order.createdAt).toLocaleString()]
   ] : [];
   $('trace').replaceChildren(...rows.flatMap(([k, v]) => [el('dt', k), el('dd', v)]));
+  if (current?.traceId) {
+    const value = el('dd');
+    if (location.hostname === 'localhost') {   // Jaeger is only published on this machine
+      const link = el('a', current.traceId);
+      link.href = `http://localhost:16686/trace/${current.traceId}`;
+      link.target = '_blank';
+      value.append(link);
+    } else value.textContent = current.traceId;
+    $('trace').append(el('dt', 'Trace'), value);
+  }
   $('trace').hidden = !current;
   $('cancel').hidden = current?.order.status !== 'Pending';
 }
 
-const isFinished = () =>
-  !current || current.order.status !== 'Pending' || current.notification?.status === 'Failed';
+const isFinished = () => !current || current.order.status !== 'Pending';
 
 async function poll() {
   const watched = current;
@@ -93,20 +106,25 @@ async function poll() {
         if (order.ok) current.order = order.body;
         if (notification.ok) current.notification = notification.body;
         renderFlow();
-        if (isFinished()) await loadOrders();
+        if (isFinished()) await Promise.all([loadOrders(), loadProducts()]);
       }
     } catch { /* gateway unreachable: the health bar reports it, keep polling */ }
   }
   setTimeout(poll, POLL_MS);
 }
 
-async function select(order, correlationId) {
-  const selection = current = { order, notification: null, correlationId };
+async function select(order, traceId) {
+  const selection = current = { order, notification: null, traceId };
   renderFlow();
   markSelected();
   try {
-    const { ok, body } = await api(`/api/notifications/${order.id}`);
-    if (ok && selection === current) { current.notification = body; renderFlow(); }
+    const [detail, notification] = await Promise.all([
+      api(`/api/orders/${order.id}`), api(`/api/notifications/${order.id}`)
+    ]);
+    if (selection !== current) return;
+    if (detail.ok) current.order = detail.body;
+    if (notification.ok) current.notification = notification.body;
+    renderFlow();
   } catch { /* shown by the health bar */ }
 }
 
@@ -132,7 +150,7 @@ async function loadOrders() {
     idCell.append(open);
     const status = el('td');
     status.append(el('span', order.status, `tag ${order.status}`));
-    row.append(idCell, el('td', order.customerName), el('td', order.email),
+    row.append(idCell, el('td', order.customerName), el('td', `${order.quantity} × ${productName(order.sku)}`),
       el('td', order.totalPrice.toFixed(2), 'num'),
       el('td', new Date(order.createdAt).toLocaleTimeString()), status);
     return row;
@@ -140,6 +158,35 @@ async function loadOrders() {
   $('empty').hidden = result.body.items.length > 0;
   markSelected();
 }
+
+/* ---------- products ---------- */
+
+const productName = sku => products.find(p => p.sku === sku)?.name ?? sku;
+
+const totalCents = () => {
+  const product = products.find(p => p.sku === $('sku').value);
+  return product ? Math.round(product.unitPrice * 100) * (Number($('quantity').value) || 0) : 0;
+};
+
+const renderTotal = () => { $('total').textContent = (totalCents() / 100).toFixed(2); };
+
+async function loadProducts() {
+  let result;
+  try { result = await api('/api/products'); } catch { return; }
+  if (!result.ok) return;
+  products = result.body;
+  const chosen = $('sku').value;
+  $('sku').replaceChildren(...products.map(p => {
+    const option = el('option', `${p.name}: ${p.available} left`);
+    option.value = p.sku;
+    return option;
+  }));
+  if (chosen) $('sku').value = chosen;
+  renderTotal();
+}
+
+$('sku').addEventListener('change', renderTotal);
+$('quantity').addEventListener('input', renderTotal);
 
 /* ---------- actions ---------- */
 
@@ -158,22 +205,29 @@ $('form').addEventListener('submit', async event => {
   event.preventDefault();
   const button = event.submitter ?? $('form').querySelector('button');
   const data = new FormData(event.target);
-  const totalPrice = Number(data.get('totalPrice'));
   showErrors([]);
-  if (!data.get('totalPrice').trim() || !Number.isFinite(totalPrice)) {
-    showErrors(['Enter the total as a number, for example 149.99.']);
+  const quantity = Number(data.get('quantity'));
+  if (!Number.isInteger(quantity) || quantity < 1) {
+    showErrors(['Enter a quantity of 1 or more.']);
     return;
   }
+  const body = JSON.stringify({
+    customerName: data.get('customerName'), email: data.get('email'),
+    sku: data.get('sku'), quantity, totalPrice: totalCents() / 100
+  });
+  // randomUUID needs HTTPS or localhost; without it the order is simply sent with no key.
+  if (attempt?.body !== body) attempt = { body, key: crypto.randomUUID?.() };
 
   button.disabled = true;
   try {
     const result = await api('/api/orders', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ customerName: data.get('customerName'), email: data.get('email'), totalPrice })
+      headers: { 'Content-Type': 'application/json', ...(attempt.key && { 'Idempotency-Key': attempt.key }) },
+      body
     });
     if (result.ok) {
-      await select(result.body, result.headers.get('X-Correlation-ID'));
+      attempt = null;
+      await select(result.body, result.headers.get('X-Trace-Id'));
       await loadOrders();
     } else {
       showErrors(messagesFrom(result));
@@ -206,8 +260,8 @@ async function readStatus(path) {
 }
 
 async function pollHealth() {
-  const [orders, notifications] = await Promise.all([
-    readStatus('/status/orders'), readStatus('/status/notifications')
+  const [orders, inventory, notifications] = await Promise.all([
+    readStatus('/status/orders'), readStatus('/status/inventory'), readStatus('/status/notifications')
   ]);
   const check = name => (orders ?? notifications)?.checks?.[name]?.status === 'Healthy';
   const wasUp = ordersUp;
@@ -216,8 +270,9 @@ async function pollHealth() {
 
   const parts = [
     ['Order service', ordersUp],
-    ['RabbitMQ', check('rabbitmq')],
+    ['Inventory service', !!inventory?.checks],
     ['Notification service', !!notifications?.checks],
+    ['RabbitMQ', check('rabbitmq')],
     ['SQL Server', check('database')]
   ];
   $('health').replaceChildren(...parts.map(([name, up]) =>
@@ -228,11 +283,12 @@ async function pollHealth() {
     ? 'RabbitMQ is down. You can still place orders: events wait in the outbox and are delivered when it returns.'
     : '';
   if (!wasUp && ordersUp) loadOrders();
+  if (!products.length) loadProducts().then(loadOrders);
   if (!isFinished()) renderFlow();
   setTimeout(pollHealth, HEALTH_MS);
 }
 
 renderFlow();
-loadOrders();
+loadProducts().then(loadOrders);
 pollHealth();
 poll();

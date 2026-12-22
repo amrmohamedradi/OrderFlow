@@ -21,9 +21,19 @@ public class OrdersController : ControllerBase
     [HttpPost]
     [ProducesResponseType<CreateOrderResponse>(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    public async Task<IActionResult> PostOrder(CreateOrderCommand command, CancellationToken cancellationToken)
+    [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<IActionResult> PostOrder(
+        CreateOrderCommand command,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
+        CancellationToken cancellationToken)
     {
-        var response = await _sender.Send(command, cancellationToken);
+        var response = await _sender.Send(
+            command with { IdempotencyKey = string.IsNullOrWhiteSpace(idempotencyKey) ? null : idempotencyKey },
+            cancellationToken);
+
+        if (response.Replayed)
+            Response.Headers["Idempotency-Replayed"] = "true";
+
         return Created($"/api/orders/{response.Id}", response);
     }
 

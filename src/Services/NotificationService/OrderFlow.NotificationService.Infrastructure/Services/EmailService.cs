@@ -1,5 +1,7 @@
 using OrderFlow.NotificationService.Application.Interfaces.Services;
 using OrderFlow.NotificationService.Infrastructure.Configuration;
+using OrderFlow.BuildingBlocks.Observability;
+using System.Diagnostics;
 using System.Net.Mail;
 using System.Net;
 using Microsoft.Extensions.Options;
@@ -17,6 +19,7 @@ public class EmailService : IEmailService
 
     public async Task SendAsync(string to, string subject, string body, CancellationToken cancellationToken = default)
     {
+        using var activity = TelemetryExtensions.Source.StartActivity("send email", ActivityKind.Client);
         using var client = new SmtpClient(_options.Host, _options.Port);
         if (!string.IsNullOrEmpty(_options.Username))
             client.Credentials = new NetworkCredential(_options.Username, _options.Password);
@@ -28,6 +31,14 @@ public class EmailService : IEmailService
         message.Subject = subject;
         message.Body = body;
 
-        await client.SendMailAsync(message, cancellationToken);
+        try
+        {
+            await client.SendMailAsync(message, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+            throw;
+        }
     }
 }

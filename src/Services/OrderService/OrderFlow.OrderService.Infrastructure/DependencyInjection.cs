@@ -9,6 +9,7 @@ using OrderFlow.OrderService.Application.Consumers;
 using OrderFlow.OrderService.Application.Interfaces.Messaging;
 using OrderFlow.OrderService.Application.Interfaces.Persistence;
 using OrderFlow.OrderService.Application.Interfaces.Repositories;
+using OrderFlow.OrderService.Application.Sagas;
 using OrderFlow.OrderService.Infrastructure.Consumers;
 using OrderFlow.OrderService.Infrastructure.Messaging;
 using OrderFlow.OrderService.Infrastructure.Persistence;
@@ -28,7 +29,15 @@ public static class DependencyInjection
 
         services.AddMessaging(configuration, x =>
         {
-            x.AddConsumer<NotificationSentConsumer, NotificationSentConsumerDefinition>();
+            x.AddConsumer<OrderDecisionConsumer, OrderDecisionConsumerDefinition>();
+
+            x.AddSagaStateMachine<OrderSaga, OrderSagaState, OrderSagaDefinition>()
+                .EntityFrameworkRepository(r =>
+                {
+                    // Same DbContext as the outbox: state change and outgoing messages commit together.
+                    r.ExistingDbContext<OrderDbContext>();
+                    r.UseSqlServer();
+                });
 
             x.AddEntityFrameworkOutbox<OrderDbContext>(o =>
             {

@@ -24,11 +24,10 @@ public class HealthCheckTests
     }
 
     [Fact]
-    public async Task GetReadyHealth_ShouldReturn200WhenDatabaseIsReachable()
+    public async Task GetReadyHealth_ShouldReturn200WhenDatabaseAndBrokerAreReachable()
     {
                 var response = await _client.GetAsync("/health/ready");
-
-                                        response.StatusCode.Should().BeOneOf(HttpStatusCode.OK, HttpStatusCode.ServiceUnavailable);
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
     [Fact]
